@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>3D Baseball Career: Tee-Ball to The Show</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body { background: #0b132b; color: #fff; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; }
+  #game-canvas { display: block; width: 100vw; height: 100vh; cursor: pointer; }
+
+  #hud { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+  .top-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 20px; background: linear-gradient(to bottom, rgba(0,0,0,0.85), transparent);
+    flex-wrap: wrap; gap: 10px;
+  }
+  .scoreboard {
+    display: flex; gap: 14px; background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(255,255,255,0.2); border-radius: 10px; padding: 8px 14px;
+    font-weight: bold; font-size: 13px; flex-wrap: wrap; align-items: center;
+  }
+  .scoreboard span.val { color: #38bdf8; font-size: 15px; margin-left: 4px; }
+  .tier-badge {
+    background: #eab308; color: #000; padding: 4px 10px; border-radius: 6px;
+    font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;
+  }
+
+  .controls-bar { pointer-events: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    background: #1e293b; color: #fff; border: 1px solid #475569; padding: 8px 12px;
+    border-radius: 8px; font-weight: bold; cursor: pointer; transition: 0.15s; font-size: 13px;
+  }
+  button:hover { background: #334155; border-color: #94a3b8; }
+  button.active { background: #2563eb; border-color: #60a5fa; }
+  button.gold { background: #d97706; border-color: #fbbf24; color: #fff; }
+  button.gold:hover { background: #b45309; }
+
+  #banner {
+    position: fixed; top: 24%; left: 50%; transform: translate(-50%, -50%);
+    font-size: 38px; font-weight: 900; text-align: center; text-transform: uppercase;
+    text-shadow: 0 4px 20px rgba(0,0,0,0.95), 0 0 12px rgba(56,189,248,0.7);
+    opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none;
+  }
+  #banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1.06); }
+
+  #bottom-panel {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    pointer-events: auto; width: 92%; max-width: 720px;
+  }
+  .pitch-selector { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .hint-box {
+    background: rgba(15, 23, 42, 0.88); padding: 9px 18px; border-radius: 20px;
+    font-size: 14px; border: 1px solid rgba(255,255,255,0.18); text-align: center;
+  }
+
+  #modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.78);
+    display: none; align-items: center; justify-content: center; pointer-events: auto; z-index: 20;
+  }
+  #modal-backdrop.open { display: flex; }
+  .modal {
+    background: #0f172a; border: 1px solid #334155; border-radius: 14px;
+    padding: 24px; width: 92%; max-width: 540px; box-shadow: 0 20px 50px rgba(0,0,0,0.85);
+  }
+  .modal h2 { margin-bottom: 6px; color: #38bdf8; }
+  .modal p { font-size: 14px; color: #cbd5e1; margin-bottom: 16px; }
+  .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+  .stat-card { background: #1e293b; padding: 10px; border-radius: 8px; text-align: center; }
+  .stat-card .lbl { font-size: 11px; color: #94a3b8; text-transform: uppercase; }
+  .stat-card .num { font-size: 20px; font-weight: 800; color: #fbbf24; margin-top: 2px; }
+  .activity-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+  .activity-btn {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; background: #1e293b; border: 1px solid #334155; border-radius: 10px;
+    text-align: left; width: 100%;
+  }
+  .activity-btn:hover { background: #27354f; border-color: #38bdf8; }
+  .tier-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+
+<div id="hud">
+  <div class="top-bar">
+    <div class="scoreboard">
+      <div><span class="tier-badge" id="ui-tier">Tee-Ball</span></div>
+      <div>BAT: <span class="val" id="ui-bat">Youth Metal (-11)</span></div>
+      <div>RUNS: <span class="val" id="ui-runs">0</span></div>
+      <div>OUTS: <span class="val" id="ui-outs">0</span></div>
+      <div>GPA: <span class="val" id="ui-gpa">4.00</span></div>
+      <div>PWR/SPD: <span class="val" id="ui-stats">50/50</span></div>
+    </div>
+
+    <div class="controls-bar">
+      <button id="btn-mode" class="active">Mode: Batting</button>
+      <button id="btn-flip">Flip: Sky High</button>
+      <button id="btn-campus" class="gold">School &amp; Weights</button>
+      <button id="btn-tiers">Select League</button>
+    </div>
+  </div>
+
+  <div id="banner">HOME RUN!</div>
+
+  <div id="bottom-panel">
+    <div class="pitch-selector" id="pitch-controls" style="display:none;">
+      <button class="pitch-btn active" data-pitch="4-Seam Fastball">4-Seam Fastball</button>
+      <button class="pitch-btn" data-pitch="Curveball">Curveball</button>
+      <button class="pitch-btn" data-pitch="Slider">Slider</button>
+      <button class="pitch-btn" data-pitch="Changeup">Changeup</button>
+    </div>
+    <div class="hint-box" id="ui-hint">
+      <strong>FIRST-PERSON BATTING:</strong> Click or tap anywhere on the screen to swing!
+    </div>
+  </div>
+</div>
+
+<div id="modal-backdrop">
+  <div class="modal" id="modal-content"></div>
+</div>
+
+<script>
+(() => {
+  // --- PROCEDURAL SOUND ENGINE (Web Audio API) ---
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) audioCtx = new AudioCtx();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function playSound(type) {
+    ensureAudio();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (type === 'metal_youth') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1020, now);
+      osc.frequency.exponentialRampToValueAtTime(1480, now + 0.12);
+      gain.gain.setValueAtTime(0.32, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+      osc.start(now); osc.stop(now + 0.34);
+    } else if (type === 'bbcor') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(530, now);
+      osc.frequency.exponentialRampToValueAtTime(770, now + 0.1);
+      gain.gain.setValueAtTime(0.38, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.start(now); osc.stop(now + 0.24);
+    } else if (type === 'wood') {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(92, now + 0.12);
+      gain.gain.setValueAtTime(0.42, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.start(now); osc.stop(now + 0.16);
+    } else if (type === 'break') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.linearRampToValueAtTime(52, now + 0.26);
+      gain.gain.setValueAtTime(0.48, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.start(now); osc.stop(now + 0.28);
+    } else if (type === 'swing') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(185, now);
+      osc.frequency.exponentialRampToValueAtTime(68, now + 0.14);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.start(now); osc.stop(now + 0.15);
+    }
+  }
+
+  // --- SELF-CONTAINED 3D PROJECTION ENGINE (No External Libraries Needed) ---
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+  let W = canvas.width = window.innerWidth;
+  let H = canvas.height = window.innerHeight;
+
+  window.addEventListener('resize', () => {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  });
+
+  const cam = {
+    x: 0.32, y: 1.58, z: 0.35,
+    lookX: 0, lookY: 1.25, lookZ: -18.4,
+    fov: 620
+  };
+
+  function project(wx, wy, wz) {
+    // Camera basis vectors
+    let fx = cam.lookX - cam.x;
+    let fy = cam.lookY - cam.y;
+    let fz = cam.lookZ - cam.z;
+    const fl = Math.hypot(fx, fy, fz) || 1;
+    fx /= fl; fy /= fl; fz /= fl;
+
+    // Right vector = forward x worldUp(0,1,0)
+    let rx = -fz;
+    let ry = 0;
+    let rz = fx;
+    const rl = Math.hypot(rx, rz) || 1;
+    rx /= rl; rz /= rl;
+
+    // Up vector = right x forward
+    const ux = ry * fz - rz * fy;
+    const uy = rz * fx - rx * fz;
+    const uz = rx * fy - ry * fx;
+
+    const dx = wx - cam.x;
+    const dy = wy - cam.y;
+    const dz = wz - cam.z;
+
+    const cx = dx * rx + dy * ry + dz * rz;
+    const cy = dx * ux + dy * uy + dz * uz;
+    const cz = dx * fx + dy * fy + dz * fz;
+
+    if (cz <= 0.15) return null;
+    const scale = cam.fov / cz;
+    return {
+      x: W * 0.5 + cx * scale,
+      y: H * 0.5 - cy * scale,
+      z: cz,
+      scale
+    };
+  }
+
+  function drawPoly(pts3d, fill, stroke, lineWidth = 1) {
+    const pts2d = [];
+    for (let i = 0; i < pts3d.length; i++) {
+      const p = project(pts3d[i][0], pts3d[i][1], pts3d[i][2]);
+      if (!p) return;
+      pts2d.push(p);
+    }
+    ctx.beginPath();
+    ctx.moveTo(pts2d[0].x, pts2d[0].y);
+    for (let i = 1; i < pts2d.length; i++) ctx.lineTo(pts2d[i].x, pts2d[i].y);
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineWidth; ctx.stroke(); }
+  }
+
+  function drawLine3d(a, b, stroke, width = 2) {
+    const p1 = project(a[0], a[1], a[2]);
+    const p2 = project(b[0], b[1], b[2]);
+    if (!p1 || !p2) return;
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+
+  // --- LEAGUES & GAME DATA ---
+  const LEAGUES = [
+    { id: 'teeball', name: 'Tee-Ball', bat: 'Youth Metal (-11)', batType: 'metal_youth', speed: 0, breakChance: 0.02, school: false, chaos: true, fence: 55 },
+    { id: 'machine', name: 'Machine Pitch', bat: 'Youth Metal (-10)', batType: 'metal_youth', speed: 24, breakChance: 0.04, school: false, chaos: true, fence: 65 },
+    { id: 'little', name: 'Little League', bat: 'USA Metal (-8)', batType: 'metal_youth', speed: 34, breakChance: 0.08, school: false, chaos: false, fence: 75 },
+    { id: 'jrhigh', name: 'Junior High', bat: 'Drop -5 Alloy', batType: 'metal_youth', speed: 44, breakChance: 0.12, school: true, chaos: false, fence: 88 },
+    { id: 'highschool', name: 'High School', bat: 'BBCOR (-3)', batType: 'bbcor', speed: 55, breakChance: 0.16, school: true, chaos: false, fence: 102 },
+    { id: 'college', name: 'College D1', bat: 'BBCOR (-3)', batType: 'bbcor', speed: 66, breakChance: 0.22, school: true, chaos: false, fence: 112 },
+    { id: 'mlb', name: 'The Show (MLB)', bat: 'Pro Maple Wood', batType: 'wood', speed: 78, breakChance: 0.48, school: false, chaos: false, fence: 122 }
+  ];
+
+  const FLIP_STYLES = ['Sky High', 'Helicopter', 'No-Doubt Drop', 'Backflip Toss'];
+
+  const state = {
+    leagueIdx: 0,
+    mode: 'batting',
+    phase: 'ready',
+    runs: 0,
+    outs: 0,
+    gpa: 4.0,
+    power: 50,
+    batSpeed: 50,
+    selectedPitch: '4-Seam Fastball',
+    flipIdx: 0,
+    swingTime: 0,
+    swinging: false,
+    batBroken: false,
+    ball: { x: 0.35, y: 1.02, z: -0.4 },
+    vel: { x: 0, y: 0, z: 0 },
+    curve: { x: 0, y: 0, z: 0 },
+    shard: { active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rot: 0 },
+    runner: { active: false, x: 0, y: 0, z: 0, base: 0, prog: 0 },
+    isHomeRun: false,
+    celebrating: false
+  };
+
+  const baseCoords = [
+    { x: 0, y: 0, z: 0 },
+    { x: 18, y: 0, z: -18 },
+    { x: 0, y: 0, z: -36 },
+    { x: -18, y: 0, z: -18 }
+  ];
+
+  const fielderSeeds = [
+    [0, -18.4], [14, -15], [6, -28], [-6, -28], [-14, -15],
+    [28, -42], [0, -52], [-28, -42]
+  ];
+  const fielders = fielderSeeds.map(([x, z], idx) => ({
+    idx, x, z, hx: x, hz: z, tackled: 0
+  }));
+
+  // --- UI HELPERS ---
+  function showBanner(text, duration = 1500) {
+    const b = document.getElementById('banner');
+    b.textContent = text;
+    b.classList.add('show');
+    clearTimeout(b._timer);
+    b._timer = setTimeout(() => b.classList.remove('show'), duration);
+  }
+
+  function updateHUD() {
+    const lg = LEAGUES[state.leagueIdx];
+    document.getElementById('ui-tier').textContent = lg.name;
+    document.getElementById('ui-bat').textContent = lg.bat;
+    document.getElementById('ui-runs').textContent = state.runs;
+    document.getElementById('ui-outs').textContent = state.outs;
+    document.getElementById('ui-gpa').textContent = lg.school ? state.gpa.toFixed(2) : 'N/A';
+    document.getElementById('ui-stats').textContent = `${state.power}/${state.batSpeed}`;
+    document.getElementById('btn-mode').textContent = `Mode: ${state.mode === 'batting' ? 'Batting' : 'Pitching'}`;
+    document.getElementById('btn-flip').textContent = `Flip: ${FLIP_STYLES[state.flipIdx]}`;
+    document.getElementById('pitch-controls').style.display = state.mode === 'pitching' ? 'flex' : 'none';
+  }
+
+  function resetPlay() {
+    const lg = LEAGUES[state.leagueIdx];
+    state.phase = 'ready';
+    state.swinging = false;
+    state.batBroken = false;
+    state.isHomeRun = false;
+    state.celebrating = false;
+    state.shard.active = false;
+    state.runner.active = false;
+
+    fielders.forEach(f => {
+      f.x = f.hx; f.z = f.hz; f.tackled = 0;
+    });
+
+    if (lg.id === 'teeball' && state.mode === 'batting') {
+      state.ball = { x: 0.35, y: 1.02, z: -0.4 };
+      state.vel = { x: 0, y: 0, z: 0 };
+      document.getElementById('ui-hint').innerHTML = '<strong>TEE-BALL FIRST-PERSON:</strong> Click anywhere on screen to smash it off the tee!';
+    } else if (state.mode === 'batting') {
+      state.ball = { x: 0, y: 1.45, z: -18.4 };
+      state.vel = { x: 0, y: 0, z: 0 };
+      document.getElementById('ui-hint').innerHTML = '<strong>FIRST-PERSON BATTING:</strong> Pitch incoming! Click anywhere on screen to time your swing.';
+      setTimeout(() => {
+        if (state.phase === 'ready' && state.mode === 'batting') launchPitch();
+      }, 950);
+    } else {
+      state.ball = { x: 0, y: 1.45, z: -18.4 };
+      state.vel = { x: 0, y: 0, z: 0 };
+      document.getElementById('ui-hint').innerHTML = '<strong>PITCHING MODE:</strong> Select a pitch below and click anywhere on screen to throw!';
+    }
+  }
+
+  function launchPitch() {
+    const lg = LEAGUES[state.leagueIdx];
+    if (lg.id === 'teeball') return;
+    state.phase = 'pitching';
+    const spd = lg.speed * 0.45;
+    state.ball = { x: 0, y: 1.45, z: -18.4 };
+
+    const pitchTypes = ['4-Seam Fastball', 'Curveball', 'Slider', 'Changeup'];
+    const pType = state.mode === 'pitching'
+      ? state.selectedPitch
+      : pitchTypes[Math.floor(Math.random() * Math.min(pitchTypes.length, 1 + Math.floor(state.leagueIdx / 2)))];
+
+    let mult = 1.0;
+    state.curve = { x: 0, y: 0, z: 0 };
+    if (pType === 'Curveball') { mult = 0.84; state.curve = { x: 0.4, y: -1.8, z: 0 }; }
+    if (pType === 'Slider') { mult = 0.9; state.curve = { x: -1.6, y: -0.6, z: 0 }; }
+    if (pType === 'Changeup') { mult = 0.76; state.curve = { x: 0.2, y: -0.9, z: 0 }; }
+
+    state.vel = { x: (Math.random() - 0.5) * 0.35, y: -0.45, z: spd * mult };
+  }
+
+  function triggerAction() {
+    ensureAudio();
+    const lg = LEAGUES[state.leagueIdx];
+
+    if (lg.school && state.gpa < 2.0) {
+      showBanner('ACADEMICALLY INELIGIBLE! GO TO CLASS!', 2200);
+      openCampusModal();
+      return;
+    }
+
+    if (state.mode === 'pitching') {
+      if (state.phase === 'ready') {
+        launchPitch();
+        showBanner(state.selectedPitch.toUpperCase() + '!', 900);
+      }
+      return;
+    }
+
+    if (state.swinging || state.phase === 'in_play' || state.phase === 'homerun') return;
+    state.swinging = true;
+    state.swingTime = 0;
+    playSound('swing');
+
+    let timingError = 0;
+    let canHit = false;
+
+    if (lg.id === 'teeball') {
+      canHit = true;
+      timingError = (Math.random() - 0.5) * 0.25;
+    } else if (state.phase === 'pitching') {
+      const distToPlate = Math.abs(state.ball.z - (-0.4));
+      const hitWindow = Math.max(1.4, 2.7 - state.leagueIdx * 0.17 + (state.batSpeed - 50) * 0.012);
+      if (distToPlate <= hitWindow) {
+        canHit = true;
+        timingError = (state.ball.z - (-0.4)) / hitWindow;
+      }
+    }
+
+    if (canHit) {
+      const quality = Math.max(0.25, 1 - Math.abs(timingError));
+      const breaks = Math.random() < lg.breakChance * (1.2 - quality);
+
+      if (breaks) {
+        state.batBroken = true;
+        playSound('break');
+        showBanner('BROKEN BAT!', 1400);
+        state.shard = {
+          active: true, x: 0.3, y: 1.1, z: -0.4,
+          vx: (Math.random() - 0.5) * 6, vy: 7, vz: -10, rot: 0
+        };
+      } else {
+        playSound(lg.batType);
+      }
+
+      const powerFactor = (state.power / 50) * (state.batBroken ? 0.45 : 1.0);
+      const exitVelo = (24 + quality * 26 + state.leagueIdx * 2.2) * powerFactor;
+      const sprayAngle = timingError * 0.65;
+      const launchAngle = 0.28 + quality * 0.36;
+
+      state.vel = {
+        x: Math.sin(sprayAngle) * exitVelo,
+        y: Math.sin(launchAngle) * exitVelo * 0.82,
+        z: -Math.cos(sprayAngle) * exitVelo
+      };
+
+      const estDist = (exitVelo * exitVelo * Math.sin(2 * launchAngle)) / 9.8;
+      state.isHomeRun = estDist >= lg.fence;
+      state.phase = state.isHomeRun ? 'homerun' : 'in_play';
+      state.runner = { active: true, x: 0, y: 0, z: 0, base: 0, prog: 0 };
+
+      if (state.isHomeRun) {
+        state.celebrating = true;
+        showBanner(`HOME RUN! (${FLIP_STYLES[state.flipIdx]} Flip!)`, 2200);
+        document.getElementById('ui-hint').innerHTML = '<strong>THIRD-PERSON HOME RUN TROT:</strong> Celebrating around the bases!';
+      } else {
+        showBanner(state.batBroken ? 'BROKEN BAT BLOOPER!' : 'BASE HIT IN PLAY!', 1300);
+        document.getElementById('ui-hint').innerHTML = '<strong>THIRD-PERSON BASERUNNING:</strong> Rounding the bases!';
+      }
+    } else if (state.phase === 'pitching') {
+      showBanner('SWING & A MISS!', 900);
+    }
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.target === canvas) triggerAction();
+  });
+
+  // --- SIMULATION & 3D RENDER LOOP ---
+  let lastTime = performance.now();
+  function loop(now) {
+    requestAnimationFrame(loop);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    const lg = LEAGUES[state.leagueIdx];
+
+    if (state.swinging) {
+      state.swingTime += dt * (4.5 + (state.batSpeed - 50) * 0.04);
+    }
+
+    if (state.shard.active) {
+      state.shard.vy -= 18 * dt;
+      state.shard.x += state.shard.vx * dt;
+      state.shard.y += state.shard.vy * dt;
+      state.shard.z += state.shard.vz * dt;
+      state.shard.rot += 14 * dt;
+    }
+
+    if (state.phase === 'pitching') {
+      state.vel.x += state.curve.x * dt;
+      state.vel.y += state.curve.y * dt;
+      state.ball.x += state.vel.x * dt;
+      state.ball.y += state.vel.y * dt;
+      state.ball.z += state.vel.z * dt;
+
+      if (state.mode === 'pitching' && state.ball.z >= -0.5) {
+        if (Math.random() < 0.38) {
+          playSound(lg.batType);
+          state.vel = { x: (Math.random() - 0.5) * 28, y: 12, z: -32 };
+          state.phase = 'in_play';
+          showBanner('BALL HIT IN PLAY!', 1100);
+        } else {
+          showBanner('STRIKE!', 900);
+          state.outs++;
+          if (state.outs >= 3) { state.outs = 0; showBanner('3 OUTS! INNING OVER!', 1500); }
+          updateHUD();
+          state.phase = 'resetting';
+          setTimeout(resetPlay, 1100);
+        }
+      } else if (state.ball.z > 1.2) {
+        showBanner('NEXT PITCH', 800);
+        state.phase = 'resetting';
+        setTimeout(resetPlay, 900);
+      }
+    }
+
+    if (state.phase === 'in_play' || state.phase === 'homerun') {
+      state.vel.y -= 14 * dt;
+      state.ball.x += state.vel.x * dt;
+      state.ball.y += state.vel.y * dt;
+      state.ball.z += state.vel.z * dt;
+
+      if (state.ball.y <= 0.12) {
+        state.ball.y = 0.12;
+        state.vel.y *= -0.45;
+        state.vel.x *= 0.82;
+        state.vel.z *= 0.82;
+      }
+
+      fielders.forEach((f, idx) => {
+        if (f.tackled > 0) { f.tackled -= dt; return; }
+        const chases = lg.chaos || idx >= 1;
+        if (chases && !state.isHomeRun) {
+          const dx = state.ball.x - f.x;
+          const dz = state.ball.z - f.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.6) {
+            const spd = lg.chaos ? 7.5 : 9.5;
+            f.x += (dx / dist) * spd * dt;
+            f.z += (dz / dist) * spd * dt;
+          } else if (lg.chaos && Math.random() < 0.04) {
+            showBanner('WILD THROW OVER THE FENCE!!', 1800);
+            state.vel = { x: (Math.random() - 0.5) * 18, y: 22, z: -48 };
+            state.isHomeRun = true;
+          }
+        }
+      });
+
+      if (lg.chaos) {
+        for (let i = 0; i < fielders.length; i++) {
+          for (let j = i + 1; j < fielders.length; j++) {
+            const d = Math.hypot(fielders[i].x - fielders[j].x, fielders[i].z - fielders[j].z);
+            if (d < 0.9 && fielders[i].tackled <= 0) {
+              fielders[i].tackled = 2.0;
+              fielders[j].tackled = 2.0;
+              showBanner('TEE-BALL DOGPILE TACKLE!', 1100);
+            }
+          }
+        }
+      }
+
+      const runSpd = state.isHomeRun ? 0.55 : 0.72;
+      state.runner.prog += dt * runSpd;
+      if (state.runner.prog >= 1) {
+        state.runner.prog = 0;
+        state.runner.base++;
+        if (state.runner.base >= 4) {
+          state.runs++;
+          if (lg.school) state.gpa = Math.max(1.5, state.gpa - 0.15);
+          updateHUD();
+          showBanner(state.isHomeRun ? 'HOME RUN SCORED! +1 RUN' : 'SAFE AT HOME! +1 RUN', 1600);
+          state.phase = 'resetting';
+          setTimeout(resetPlay, 1500);
+        } else if (!state.isHomeRun && !lg.chaos && state.runner.base >= 1 && Math.random() < 0.35 + state.leagueIdx * 0.07) {
+          state.outs++;
+          if (state.outs >= 3) state.outs = 0;
+          updateHUD();
+          showBanner('THROWN OUT ON THE BASES!', 1400);
+          state.phase = 'resetting';
+          setTimeout(resetPlay, 1400);
+        }
+      }
+
+      if (state.runner.base < 4) {
+        const from = baseCoords[state.runner.base];
+        const to = baseCoords[(state.runner.base + 1) % 4];
+        state.runner.x = from.x + (to.x - from.x) * state.runner.prog;
+        state.runner.z = from.z + (to.z - from.z) * state.runner.prog;
+        state.runner.y = state.celebrating ? Math.abs(Math.sin(now * 0.012)) * 0.55 : 0;
+      }
+    }
+
+    // Camera Update
+    if (state.phase === 'in_play' || state.phase === 'homerun') {
+      cam.x += (state.runner.x - cam.x) * 0.12;
+      cam.y += (state.runner.y + 4.4 - cam.y) * 0.12;
+      cam.z += (state.runner.z + 7.8 - cam.z) * 0.12;
+      cam.lookX = state.runner.x;
+      cam.lookY = state.runner.y + 1.2;
+      cam.lookZ = state.runner.z;
+    } else if (state.mode === 'batting') {
+      cam.x = 0.32; cam.y = 1.58; cam.z = 0.35;
+      cam.lookX = 0; cam.lookY = 1.25; cam.lookZ = -18.4;
+    } else {
+      cam.x = 0; cam.y = 2.1; cam.z = -15.5;
+      cam.lookX = 0; cam.lookY = 1.1; cam.lookZ = 0;
+    }
+
+    renderScene(lg);
+  }
+
+  function renderScene(lg) {
+    // Sky Gradient
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+    skyGrad.addColorStop(0, '#1d4ed8');
+    skyGrad.addColorStop(0.55, '#60a5fa');
+    skyGrad.addColorStop(1, '#93c5fd');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Outfield Grass Plane
+    drawPoly([[-160, 0, 20], [160, 0, 20], [160, 0, -160], [-160, 0, -160]], '#166534');
+
+    // Outfield Fence Wall
+    const dist = lg.fence;
+    const segs = 24;
+    for (let i = 0; i < segs; i++) {
+      const a1 = -Math.PI * 0.32 + (Math.PI * 0.64) * (i / segs);
+      const a2 = -Math.PI * 0.32 + (Math.PI * 0.64) * ((i + 1) / segs);
+      const x1 = Math.sin(a1) * dist, z1 = -Math.cos(a1) * dist;
+      const x2 = Math.sin(a2) * dist, z2 = -Math.cos(a2) * dist;
+      drawPoly([[x1, 0, z1], [x2, 0, z2], [x2, 3.2, z2], [x1, 3.2, z1]], '#1e40af', '#facc15', 1.5);
+    }
+
+    // Infield Dirt Diamond
+    drawPoly([[0, 0.01, 2], [23, 0.01, -18], [0, 0.01, -41], [-23, 0.01, -18]], '#b45309');
+    // Infield Grass Cutout
+    drawPoly([[0, 0.02, -6], [13, 0.02, -18], [0, 0.02, -30], [-13, 0.02, -18]], '#15803d');
+
+    // Foul Lines
+    drawLine3d([0, 0.03, 0], [85, 0.03, -85], 'rgba(255,255,255,0.75)', 2);
+    drawLine3d([0, 0.03, 0], [-85, 0.03, -85], 'rgba(255,255,255,0.75)', 2);
+
+    // Bases
+    baseCoords.forEach((b) => {
+      drawPoly([
+        [b.x - 0.45, 0.04, b.z + 0.45],
+        [b.x + 0.45, 0.04, b.z + 0.45],
+        [b.x + 0.45, 0.04, b.z - 0.45],
+        [b.x - 0.45, 0.04, b.z - 0.45]
+      ], '#ffffff', '#cbd5e1');
+    });
+
+    // Batting Tee or Pitching Machine
+    if (lg.id === 'teeball') {
+      drawLine3d([0.35, 0, -0.4], [0.35, 0.96, -0.4], '#111827', 6);
+    } else if (lg.id === 'machine') {
+      drawPoly([[-0.45, 0.6, -18.4], [0.45, 0.6, -18.4], [0.45, 1.6, -18.4], [-0.45, 1.6, -18.4]], '#eab308', '#000');
+    }
+
+    // Fielders
+    fielders.forEach(f => {
+      const p = project(f.x, f.tackled > 0 ? 0.2 : 0.85, f.z);
+      if (!p) return;
+      const r = Math.max(4, p.scale * 0.34);
+      ctx.fillStyle = f.idx === 0 ? '#1d4ed8' : '#3b82f6';
+      ctx.beginPath();
+      if (f.tackled > 0) {
+        ctx.ellipse(p.x, p.y, r * 1.6, r * 0.6, 0.3, 0, Math.PI * 2);
+      } else {
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    });
+
+    // Runner (Third-Person Baserunning)
+    if (state.runner.active) {
+      const rp = project(state.runner.x, state.runner.y + 0.9, state.runner.z);
+      if (rp) {
+        const rr = Math.max(6, rp.scale * 0.38);
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, rr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y - rr * 1.1, rr * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Baseball + Shadow
+    const sp = project(state.ball.x, 0.03, state.ball.z);
+    if (sp) {
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y, Math.max(2, sp.scale * 0.14), Math.max(1, sp.scale * 0.07), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const bp = project(state.ball.x, state.ball.y, state.ball.z);
+    if (bp) {
+      const br = Math.max(3, bp.scale * 0.13);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, br, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    // Broken Bat Shard
+    if (state.shard.active) {
+      const shp = project(state.shard.x, state.shard.y, state.shard.z);
+      if (shp) {
+        ctx.save();
+        ctx.translate(shp.x, shp.y);
+        ctx.rotate(state.shard.rot);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(-18, -4, 36, 8);
+        ctx.restore();
+      }
+    }
+
+    // First-Person Bat Overlay (with Bat-Flip Animation!)
+    if (state.mode === 'batting' && (state.phase === 'ready' || state.phase === 'pitching' || state.swinging)) {
+      ctx.save();
+      let bx = W * 0.68, by = H * 0.78, rot = -0.45;
+      if (state.swinging) {
+        if (state.isHomeRun) {
+          bx = W * 0.62 - state.swingTime * 40;
+          by = H * 0.65 - Math.sin(Math.min(Math.PI, state.swingTime)) * 220;
+          rot = state.swingTime * (10 + state.flipIdx * 3);
+        } else {
+          const prog = Math.min(1, state.swingTime * 1.4);
+          bx = W * (0.68 - prog * 0.35);
+          by = H * (0.78 - Math.sin(prog * Math.PI) * 0.15);
+          rot = -0.45 - prog * 2.1;
+        }
+      }
+      ctx.translate(bx, by);
+      ctx.rotate(rot);
+      ctx.fillStyle = lg.batType === 'wood' ? '#b45309' : (lg.batType === 'bbcor' ? '#1e293b' : '#38bdf8');
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-10, -170, 20, 175, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // --- MODALS (LEAGUE SELECT & SCHOOL/WEIGHTS) ---
+  const modalBackdrop = document.getElementById('modal-backdrop');
+  const modalContent = document.getElementById('modal-content');
+
+  function openLeaguesModal() {
+    modalContent.innerHTML = `
+      <h2>Select Baseball Division</h2>
+      <p>Work your way up from chaotic Tee-Ball to -3 BBCOR High School/College and Pro Wood Bats.</p>
+      <div class="tier-grid">
+        ${LEAGUES.map((l, i) => `
+          <button class="${i === state.leagueIdx ? 'active' : ''}" onclick="window._selectLeague(${i})">
+            ${l.name}<br><small style="color:#94a3b8">${l.bat}</small>
+          </button>
+        `).join('')}
+      </div>
+      <button style="width:100%" onclick="window._closeModal()">Close</button>
+    `;
+    modalBackdrop.classList.add('open');
+  }
+
+  function openCampusModal() {
+    const lg = LEAGUES[state.leagueIdx];
+    modalContent.innerHTML = `
+      <h2>Student-Athlete Life &amp; Weight Room</h2>
+      <p>${lg.school
+        ? 'Keep your GPA above 2.0 to stay eligible for games, and hit the weight room to boost Power &amp; Bat Speed!'
+        : 'Train in the weight room to boost your Power and Bat Speed across every division!'}</p>
+      <div class="stat-grid">
+        <div class="stat-card"><div class="lbl">Current GPA</div><div class="num">${lg.school ? state.gpa.toFixed(2) : 'N/A'}</div></div>
+        <div class="stat-card"><div class="lbl">Hitting Power</div><div class="num">${state.power}</div></div>
+        <div class="stat-card"><div class="lbl">Bat Speed</div><div class="num">${state.batSpeed}</div></div>
+      </div>
+      <div class="activity-list">
+        <button class="activity-btn" onclick="window._doActivity('study')">
+          <div><strong>Attend Classes &amp; Study Hall</strong><br><small style="color:#94a3b8">Raises GPA by +0.35 (Required for Jr. High, HS &amp; College)</small></div>
+          <span style="color:#4ade80;font-weight:bold;">+GPA</span>
+        </button>
+        <button class="activity-btn" onclick="window._doActivity('weights')">
+          <div><strong>Heavy Weights (Bench &amp; Squats)</strong><br><small style="color:#94a3b8">Increases Hitting Power (+4) for deeper home runs</small></div>
+          <span style="color:#fbbf24;font-weight:bold;">+PWR</span>
+        </button>
+        <button class="activity-btn" onclick="window._doActivity('batspeed')">
+          <div><strong>Overload / Underload Bat-Speed Swings</strong><br><small style="color:#94a3b8">Increases Swing Speed (+4) for a wider timing window</small></div>
+          <span style="color:#38bdf8;font-weight:bold;">+SPD</span>
+        </button>
+      </div>
+      <button style="width:100%" onclick="window._closeModal()">Back to Field</button>
+    `;
+    modalBackdrop.classList.add('open');
+  }
+
+  window._selectLeague = (idx) => {
+    state.leagueIdx = idx;
+    updateHUD();
+    resetPlay();
+    modalBackdrop.classList.remove('open');
+  };
+
+  window._doActivity = (type) => {
+    if (type === 'study') state.gpa = Math.min(4.0, state.gpa + 0.35);
+    if (type === 'weights') state.power = Math.min(99, state.power + 4);
+    if (type === 'batspeed') state.batSpeed = Math.min(99, state.batSpeed + 4);
+    updateHUD();
+    openCampusModal();
+  };
+
+  window._closeModal = () => modalBackdrop.classList.remove('open');
+
+  document.getElementById('btn-mode').onclick = () => {
+    state.mode = state.mode === 'batting' ? 'pitching' : 'batting';
+    updateHUD();
+    resetPlay();
+  };
+
+  document.getElementById('btn-flip').onclick = () => {
+    state.flipIdx = (state.flipIdx + 1) % FLIP_STYLES.length;
+    updateHUD();
+  };
+
+  document.getElementById('btn-campus').onclick = openCampusModal;
+  document.getElementById('btn-tiers').onclick = openLeaguesModal;
+
+  document.querySelectorAll('.pitch-btn').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('.pitch-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.selectedPitch = btn.dataset.pitch;
+    };
+  });
+
+  updateHUD();
+  resetPlay();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
